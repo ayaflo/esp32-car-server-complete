@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Remote Control Car</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <header>
+    <h2>Remote Control Car</h2>
+    <div class="status-bar">
+      <span><span class="status-dot"></span>Car</span>
+      <span id="camStatus"><span class="status-dot"></span>Cam</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="main-container">
+      <div class="center-column">
+        <div class="controls-wrapper">
+          <div class="controls">
+            <button data-cmd="4">↖</button>
+            <button data-cmd="2">↑</button>
+            <button data-cmd="5">↗</button>
+
+            <div></div>
+            <button class="stop" data-cmd="1">STOP</button>
+            <div></div>
+
+            <button data-cmd="6">↙</button>
+            <button data-cmd="3">↓</button>
+            <button data-cmd="7">↘</button>
+          </div>
+
+          <button class="capture-btn" onclick="captureFrame()">Capture (C)</button>
+        </div>
+
+        <div class="camera-wrapper">
+          <img id="video" />
+
+          <!-- 2 icon audio ở góc trái dưới vùng cam -->
+          <div class="audio-overlay">
+            <button id="btnMicTx" class="audio-btn" title="Bật/Tắt mic (Browser → /speaker)">🎤</button>
+            <button id="btnSpkRx" class="audio-btn" title="Bật/Tắt loa (ESP32 → /mic)">🔊</button>
+          </div>
+
+          <!-- Gallery -->
+          <div class="dashboard">
+            <button class="gallery-btn" onclick="toggleGallery()">📁 Gallery</button>
+          </div>
+        </div>
+
+        <div class="activity-log">
+          <h3>Activity Log</h3>
+          <div id="logContainer"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="gallery" id="gallery">
+    <button class="close-gallery" onclick="toggleGallery()">Close</button>
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </div>
+
+  <style>
+    /* ===== CSS  ===== */
+    .main-container{
+      display:grid;
+      grid-template-columns:auto 1fr auto;
+      grid-template-rows:1fr;
+      gap:20px;
+      padding:15px;
+      height:calc(100vh - 80px);
+      max-width:100%;
+      margin:0;
+      align-items:stretch;
+    }
+    .center-column{ display:contents; }
+
+    .controls-wrapper{
+      grid-column:1;
+      grid-row:1;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:15px;
+    }
+
+    .camera-wrapper{
+      grid-column:2;
+      grid-row:1;
+      width:100%;
+      height:100%;
+      min-height:0;
+      position:relative;
+    }
+
+    .controls{
+      display:grid;
+      grid-template-columns:repeat(3, 64px);
+      grid-template-rows:repeat(3, 48px);
+      gap:6px;
+    }
+
+    .capture-btn{
+      width:100%;
+      max-width:200px;
+      padding:8px 0;
+      font-size:12px;
+    }
+
+    .activity-log{
+      grid-column:3;
+      grid-row:1;
+      position:static;
+      width:300px;
+      background:rgba(0, 0, 0, 0.85);
+      border-radius:12px;
+      padding:15px;
+      box-shadow:0 4px 6px rgba(0, 0, 0, 0.3);
+      height:100%;
+      display:flex;
+      flex-direction:column;
+      min-height:0;
+    }
+
+    .activity-log h3{
+      margin:0 0 10px 0;
+      color:#4CAF50;
+      font-size:18px;
+      flex-shrink:0;
+    }
+
+    #logContainer{
+      flex:1;
+      overflow-y:auto;
+      font-family:"Courier New", monospace;
+      font-size:12px;
+      line-height:1.5;
+      min-height:0;
+    }
+
+    .log-entry{
+      padding:5px 8px;
+      margin-bottom:5px;
+      border-radius:4px;
+      background:rgba(255, 255, 255, 0.05);
+    }
+    .log-entry .time{ color:#888; font-size:11px; }
+    .log-entry .message{ color:#fff; }
+    .log-entry.info{ border-left:3px solid #2196F3; }
+    .log-entry.success{ border-left:3px solid #4CAF50; }
+    .log-entry.warning{ border-left:3px solid #FF9800; }
+    .log-entry.error{ border-left:3px solid #f44336; }
+
+    #logContainer::-webkit-scrollbar{ width:8px; }
+    #logContainer::-webkit-scrollbar-track{ background:rgba(255, 255, 255, 0.1); border-radius:4px; }
+    #logContainer::-webkit-scrollbar-thumb{ background:rgba(255, 255, 255, 0.3); border-radius:4px; }
+    #logContainer::-webkit-scrollbar-thumb:hover{ background:rgba(255, 255, 255, 0.5); }
+
+    @media (max-width: 768px){
+      .main-container{
+        grid-template-columns:1fr 1fr;
+        grid-template-rows:1fr auto;
+        height:calc(100vh - 70px);
+        padding:10px;
+        gap:10px;
+      }
+      .center-column{ display:contents; }
+      .camera-wrapper{
+        grid-column:1 / -1;
+        grid-row:1;
+        width:100%;
+        height:100%;
+      }
+      .controls-wrapper{
+        grid-column:1;
+        grid-row:2;
+        display:flex;
+        flex-direction:column;
+        gap:8px;
+        justify-content:flex-start;
+        align-items:flex-start;
+      }
+      .controls{
+        grid-template-columns:repeat(3, minmax(50px, 64px));
+        grid-template-rows:repeat(3, 40px);
+        gap:4px;
+      }
+      .capture-btn{
+        width:100%;
+        max-width:none;
+        padding:8px 0;
+      }
+      .activity-log{
+        grid-column:2;
+        grid-row:2;
+        width:100%;
+        height:auto;
+        max-height:250px;
+      }
+      #logContainer{ max-height:200px; }
+    }
+
+    @media (max-width: 480px){
+      .controls{
+        grid-template-columns:repeat(3, minmax(45px, 1fr));
+        grid-template-rows:repeat(3, 36px);
+        gap:3px;
+      }
+      button{ font-size:14px; }
+      .activity-log h3{ font-size:14px; }
+      #logContainer{ font-size:10px; max-height:150px; }
+    }
+
+    /* ===== NEW: audio overlay (bottom-left) ===== */
+    .audio-overlay{
+      position:absolute;
+      left:12px;
+      bottom:12px;
+      display:flex;
+      gap:10px;
+      z-index:20; /* dưới Gallery */
+      pointer-events:auto;
+    }
+
+    .audio-btn{
+      width:40px;
+      height:40px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,0.25);
+      background: rgba(0,0,0,0.55);
+      color:#fff;
+      font-size:18px;
+      cursor:pointer;
+      backdrop-filter: blur(6px);
+    }
+
+    .audio-btn.on{
+      background: rgba(76,175,80,0.85);
+      border-color: rgba(76,175,80,0.95);
+    }
+
+    .audio-btn.err{
+      background: rgba(244,67,54,0.80);
+      border-color: rgba(244,67,54,0.95);
+    }
+
+    /* ===== NEW: dashboard/gallery button (bottom-right + top layer) ===== */
+    .dashboard{
+      position:absolute;
+      right:12px;
+      bottom:12px;
+      z-index:40;
+      pointer-events:auto;
+    }
+
+    /* Đảm bảo gallery modal luôn trên cùng (nếu styles.css chưa set) */
+    .gallery{ z-index:9999; }
+  </style>
+
+  <script>
+    const videoEl = document.getElementById('video');
+    const camStatusEl = document.getElementById('camStatus');
+    const buttons = document.querySelectorAll('[data-cmd]');
+    const STOPCMD = 1;
+
+    let wsCar, wsCam;
+    let pingStart = 0;
+    let lastPing = 0;
+
+    // Activity logging
+    const logContainer = document.getElementById('logContainer');
+    function addLog(message, type = 'info') {
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      const time = new Date().toLocaleTimeString();
+      entry.innerHTML = `<div class="time">${time}</div><div class="message">${message}</div>`;
+      logContainer.insertBefore(entry, logContainer.firstChild);
+      while (logContainer.children.length > 50) logContainer.removeChild(logContainer.lastChild);
+    }
+
+    function getWsUrl(path) {
+      return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
+    }
+
+    // ===== Car control =====
+    function setActive(cmd) {
+      buttons.forEach(b => b.classList.toggle('active', b.dataset.cmd == cmd));
+    }
+
+    function sendCmd(cmd) {
+      setActive(cmd);
+      if (wsCar?.readyState === 1) wsCar.send(String(cmd));
+
+      const cmdNames = {
+        1: 'STOP',
+        2: 'Forward',
+        3: 'Backward',
+        4: 'Forward-Left',
+        5: 'Forward-Right',
+        6: 'Backward-Left',
+        7: 'Backward-Right'
+      };
+      addLog(`Command sent: ${cmdNames[cmd] || cmd}`, 'info');
+    }
+
+    setActive(STOPCMD);
+
+    buttons.forEach(btn => {
+      btn.addEventListener('mousedown', () => sendCmd(btn.dataset.cmd));
+      btn.addEventListener('mouseup', () => sendCmd(STOPCMD));
+      btn.addEventListener('mouseleave', () => sendCmd(STOPCMD));
+    });
+
+    const keys = new Set();
+    document.addEventListener('keydown', e => {
+      if (e.repeat) return;
+      if (e.key.toLowerCase() === 'c') return captureFrame();
+      keys.add(e.key.toLowerCase());
+      handleKeys();
+    });
+    document.addEventListener('keyup', e => {
+      keys.delete(e.key.toLowerCase());
+      handleKeys();
+    });
+
+    function handleKeys() {
+      const w = keys.has('w') || keys.has('arrowup');
+      const s = keys.has('s') || keys.has('arrowdown');
+      const a = keys.has('a') || keys.has('arrowleft');
+      const d = keys.has('d') || keys.has('arrowright');
+
+      if (w && a) sendCmd(4);
+      else if (w && d) sendCmd(5);
+      else if (s && a) sendCmd(6);
+      else if (s && d) sendCmd(7);
+      else if (w) sendCmd(2);
+      else if (s) sendCmd(3);
+      else sendCmd(STOPCMD);
+    }
+
+    // ===== Capture frame / Gallery =====
+    function captureFrame() {
+      if (!videoEl.src) return;
+      const img = new Image();
+      img.src = videoEl.src;
+
+      const item = document.createElement('div');
+      item.className = 'gallery-item';
+
+      addLog('Frame captured successfully', 'success');
+      item.className = 'gallery-item';
+      item.appendChild(img);
+      item.innerHTML += `<div class="tags">AI: road, obstacle, daylight</div>`;
+
+      document.getElementById('galleryGrid').prepend(item);
+    }
+
+    function toggleGallery() {
+      document.getElementById('gallery').classList.toggle('open');
+      const isOpen = document.getElementById('gallery').classList.contains('open');
+      addLog(isOpen ? 'Gallery opened' : 'Gallery closed', 'info');
+    }
+
+    // ===== Cam status ping =====
+    function updateCamStatus() {
+      camStatusEl.innerHTML = `<span class="status-dot"></span>${new Date().toLocaleTimeString()} • ${lastPing}ms`;
+      requestAnimationFrame(updateCamStatus);
+    }
+    updateCamStatus();
+
+    // ===== AUDIO (replace with index page logic) =====
+    const btnMicTx = document.getElementById('btnMicTx'); // Talk to car (browser mic -> ESP speaker)
+    const btnSpkRx = document.getElementById('btnSpkRx'); // Listen car (ESP mic -> browser speaker)
+
+    // Match index page constants
+    const TARGETSR = 16000;
+    const FRAMEMS = 20;
+    const BYTESPERSAMPLE = 2; // PCM16
+    const SAMPLESPERFRAME = TARGETSR * FRAMEMS / 1000; // 320
+    const BYTESPERFRAME = SAMPLESPERFRAME * BYTESPERSAMPLE; // 640
+    const PREBUFFERMS = 200;
+    const PREBUFFERBYTES = TARGETSR * PREBUFFERMS / 1000 * BYTESPERSAMPLE; // 6400
+
+    // ---------- Speaker RX (ESP mic -> browser) : jitter buffer + AudioWorklet ----------
+    let spkRxOn = false;
+    let listenEnabled = false;
+
+    let wsMic = null;
+    let playCtx = null;
+    let playerNode = null;
+
+    let micQueue = [];
+    let micQueuedBytes = 0;
+    let pumpTimer = null;
+    let started = false;
+
+    function resetMicBuffer() {
+      micQueue = [];
+      micQueuedBytes = 0;
+      started = false;
+      if (pumpTimer) clearInterval(pumpTimer);
+      pumpTimer = null;
+    }
+
+    // pop exactly n bytes from queue
+    function popBytes(n) {
+      if (micQueuedBytes < n) return null;
+      const out = new Uint8Array(n);
+      let off = 0;
+      while (off < n && micQueue.length) {
+        const c = micQueue[0];
+        const take = Math.min(c.length, n - off);
+        out.set(c.subarray(0, take), off);
+        off += take;
+        if (take === c.length) micQueue.shift();
+        else micQueue[0] = c.subarray(take);
+        micQueuedBytes -= take;
+      }
+      return out;
+    }
+
+    async function ensurePlayGraph() {
+      if (playCtx) return;
+
+      playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: TARGETSR });
+
+      // Inline worklet (same spirit as index.txt)
+      const workletCode = `
+        class PcmPlayer extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this.q = [];
+            this.g = 0.6;
+            this.port.onmessage = (e) => {
+              if (e.data && e.data.pcm) this.q.push(e.data.pcm);
+              if (e.data && typeof e.data.gain === 'number') this.g = e.data.gain;
+              if (e.data && e.data.reset) this.q = [];
+            };
+          }
+          process(inputs, outputs) {
+            const out = outputs[0][0];
+            out.fill(0);
+            let o = 0;
+            while (o < out.length && this.q.length) {
+              const b = this.q[0];
+              const n = Math.min(b.length, out.length - o);
+              for (let i = 0; i < n; i++) out[o + i] = b[i] * this.g;
+              if (n === b.length) this.q.shift();
+              else this.q[0] = b.subarray(n);
+              o += n;
+            }
+            return true;
+          }
+        }
+        registerProcessor('pcm-player', PcmPlayer);
+      `;
+      const blobURL = URL.createObjectURL(new Blob([workletCode], { type: 'application/javascript' }));
+      await playCtx.audioWorklet.addModule(blobURL);
+      URL.revokeObjectURL(blobURL);
+
+      playerNode = new AudioWorkletNode(playCtx, 'pcm-player', {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+      });
+      playerNode.connect(playCtx.destination);
+    }
+
+    async function startPump() {
+      if (pumpTimer) return;
+      await ensurePlayGraph();
+      if (playCtx.state !== 'running') await playCtx.resume();
+
+      pumpTimer = setInterval(() => {
+        if (!listenEnabled) return;
+
+        // wait prebuffer before starting playback
+        if (!started) {
+          if (micQueuedBytes < PREBUFFERBYTES) return;
+          started = true;
+        }
+
+        const frame = popBytes(BYTESPERFRAME);
+        if (!frame) return;
+
+        // PCM16 -> Float32
+        const s16 = new Int16Array(frame.buffer, frame.byteOffset, frame.byteLength / 2);
+        const f32 = new Float32Array(s16.length);
+        for (let i = 0; i < s16.length; i++) f32[i] = s16[i] / 32768;
+
+        playerNode.port.postMessage({ pcm: f32 });
+      }, FRAMEMS);
+    }
+
+    function connectMicWs() {
+      wsMic = new WebSocket(getWsUrl('/mic'));
+      wsMic.binaryType = 'arraybuffer';
+
+      wsMic.onopen = () => addLog('WS mic connected (speaker RX)', 'success');
+      wsMic.onerror = () => addLog('WS mic error', 'error');
+      wsMic.onclose = () => {
+        addLog('WS mic closed', 'warning');
+        wsMic = null;
+        resetMicBuffer();
+        if (spkRxOn) {
+          // auto-reconnect while toggle is ON
+          setTimeout(connectMicWs, 1000);
+        }
+      };
+
+      wsMic.onmessage = async (ev) => {
+        if (!(ev.data instanceof ArrayBuffer)) return;
+        const u8 = new Uint8Array(ev.data);
+        micQueue.push(u8);
+        micQueuedBytes += u8.length;
+
+        // bound queue (drop old data) ~ 1s
+        const MAXQUEUEBYTES = TARGETSR * 1.0 * BYTESPERSAMPLE;
+        while (micQueuedBytes > MAXQUEUEBYTES && micQueue.length) {
+          micQueuedBytes -= micQueue[0].length;
+          micQueue.shift();
+          started = false; // force re-prebuffer
+        }
+
+        if (listenEnabled) await startPump();
+      };
+    }
+
+    function stopSpkRx() {
+      listenEnabled = false;
+      resetMicBuffer();
+
+      if (playerNode) {
+        try { playerNode.port.postMessage({ reset: true }); } catch {}
+        try { playerNode.disconnect(); } catch {}
+        playerNode = null;
+      }
+      if (playCtx) {
+        try { playCtx.close(); } catch {}
+        playCtx = null;
+      }
+      if (wsMic) {
+        try { wsMic.close(); } catch {}
+        wsMic = null;
+      }
+    }
+
+    // ---------- Mic TX (browser mic -> ESP speaker) : 16k AudioContext + ScriptProcessor ----------
+    let micTxOn = false;
+    let talkEnabled = false;
+
+    let wsSpeaker = null;
+    let talkStream = null;
+    let talkCtx = null;
+    let talkNode = null;
+    let talkZeroGain = null;
+
+    function connectSpeakerWs() {
+      wsSpeaker = new WebSocket(getWsUrl('/speaker'));
+      wsSpeaker.binaryType = 'arraybuffer';
+
+      wsSpeaker.onopen = () => addLog('WS speaker connected (mic TX)', 'success');
+      wsSpeaker.onerror = () => addLog('WS speaker error', 'error');
+      wsSpeaker.onclose = () => {
+        addLog('WS speaker closed', 'warning');
+        wsSpeaker = null;
+        if (micTxOn) {
+          // auto-reconnect while toggle is ON
+          setTimeout(connectSpeakerWs, 1000);
+        }
+      };
+    }
+
+    async function startTalk() {
+      if (!wsSpeaker || wsSpeaker.readyState !== WebSocket.OPEN) {
+        addLog('Speaker WS not connected', 'warning');
+        return;
+      }
+
+      talkStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false
+      });
+
+      talkCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: TARGETSR });
+      const src = talkCtx.createMediaStreamSource(talkStream);
+
+      const bufSize = 1024;
+      talkNode = talkCtx.createScriptProcessor(bufSize, 1, 1);
+
+      // Keep processor alive but mute local output (like car page did previously)
+      talkZeroGain = talkCtx.createGain();
+      talkZeroGain.gain.value = 0;
+
+      talkNode.onaudioprocess = (e) => {
+        if (!talkEnabled) return;
+        if (!wsSpeaker || wsSpeaker.readyState !== WebSocket.OPEN) return;
+
+        const input = e.inputBuffer.getChannelData(0); // Float32
+        const pcm16 = new Int16Array(input.length);
+        for (let i = 0; i < input.length; i++) {
+          let s = Math.max(-1, Math.min(1, input[i]));
+          pcm16[i] = s < 0 ? s * 32768 : s * 32767;
+        }
+        wsSpeaker.send(pcm16.buffer);
+      };
+
+      src.connect(talkNode);
+      talkNode.connect(talkZeroGain);
+      talkZeroGain.connect(talkCtx.destination);
+
+      talkEnabled = true;
+    }
+
+    async function stopTalk() {
+      talkEnabled = false;
+
+      if (talkNode) { try { talkNode.disconnect(); } catch {} }
+      if (talkZeroGain) { try { talkZeroGain.disconnect(); } catch {} }
+      if (talkCtx) { try { await talkCtx.close(); } catch {} }
+
+      talkNode = null;
+      talkZeroGain = null;
+      talkCtx = null;
+
+      if (talkStream) {
+        try { talkStream.getTracks().forEach(t => t.stop()); } catch {}
+        talkStream = null;
+      }
+
+      if (wsSpeaker) {
+        try { wsSpeaker.close(); } catch {}
+        wsSpeaker = null;
+      }
+    }
+
+    // ---------- Toggle buttons (keep car UI) ----------
+    btnSpkRx.onclick = async () => {
+      btnSpkRx.classList.remove('err');
+
+      if (spkRxOn) {
+        spkRxOn = false;
+        btnSpkRx.classList.remove('on');
+        addLog('Speaker RX OFF', 'info');
+        stopSpkRx();
+        return;
+      }
+
+      try {
+        spkRxOn = true;
+        btnSpkRx.classList.add('on');
+        addLog('Speaker RX ON (listen car mic)', 'info');
+
+        listenEnabled = true;
+        resetMicBuffer();
+        if (!wsMic) connectMicWs();
+        await ensurePlayGraph();
+        if (playCtx.state !== 'running') await playCtx.resume();
+        await startPump();
+      } catch (e) {
+        spkRxOn = false;
+        btnSpkRx.classList.remove('on');
+        btnSpkRx.classList.add('err');
+        stopSpkRx();
+        addLog(`Speaker RX start failed: ${e?.message || e}`, 'error');
+      }
+    };
+
+    btnMicTx.onclick = async () => {
+      btnMicTx.classList.remove('err');
+
+      if (micTxOn) {
+        micTxOn = false;
+        btnMicTx.classList.remove('on');
+        addLog('Mic TX OFF', 'info');
+        await stopTalk();
+        return;
+      }
+
+      try {
+        micTxOn = true;
+        btnMicTx.classList.add('on');
+        addLog('Mic TX ON (talk to car speaker)', 'info');
+
+        if (!wsSpeaker) connectSpeakerWs();
+
+        // wait WS open (simple wait loop)
+        const t0 = performance.now();
+        while (!wsSpeaker || wsSpeaker.readyState !== WebSocket.OPEN) {
+          if (performance.now() - t0 > 3000) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+
+        await startTalk();
+      } catch (e) {
+        micTxOn = false;
+        btnMicTx.classList.remove('on');
+        btnMicTx.classList.add('err');
+        await stopTalk();
+        addLog(`Mic start failed: ${e?.message || e}`, 'error');
+      }
+    };
+
+    window.addEventListener('beforeunload', () => {
+      try { stopSpkRx(); } catch {}
+      try { stopTalk(); } catch {}
+    });
+
+
+    // ===== INIT WEBSOCKET (car + cam) =====
+    wsCar = new WebSocket(getWsUrl('/car'));
+    wsCar.onopen = () => addLog('Car WebSocket connected', 'success');
+    wsCar.onerror = () => addLog('Car WebSocket connection error', 'error');
+    wsCar.onclose = () => addLog('Car WebSocket disconnected', 'warning');
+
+    wsCam = new WebSocket(getWsUrl('/cam'));
+    wsCam.binaryType = 'arraybuffer';
+
+    wsCam.onopen = () => {
+      addLog('Camera WebSocket connected', 'success');
+      setInterval(() => {
+        pingStart = performance.now();
+        wsCam.send('ping');
+      }, 2000);
+    };
+    wsCam.onerror = () => addLog('Camera WebSocket connection error', 'error');
+    wsCam.onclose = () => addLog('Camera WebSocket disconnected', 'warning');
+
+    wsCam.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        const url = URL.createObjectURL(new Blob([e.data], { type: 'image/jpeg' }));
+        videoEl.src = url;
+        videoEl.onload = () => URL.revokeObjectURL(url);
+      } else if (e.data === 'ping') {
+        lastPing = Math.round(performance.now() - pingStart);
+      }
+    };
+
+    addLog('Remote Control Car initialized', 'success');
+  </script>
+</body>
+</html>
